@@ -281,6 +281,13 @@ class CallActivity : CallBaseActivity() {
     private var sdpConstraintsForMCUPublisher: MediaConstraints? = null
     private var videoSource: VideoSource? = null
     private var zoomFrameProcessor: ZoomFrameProcessor? = null
+    private var isTelevision = false
+    private val televisionControlsHandler = Handler(Looper.getMainLooper())
+    private val hideTelevisionControls = Runnable {
+        if (!isInPipMode && !isPushToTalkActive) {
+            binding?.callControls?.visibility = View.GONE
+        }
+    }
     private var localVideoTrack: VideoTrack? = null
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
@@ -1426,7 +1433,8 @@ class CallActivity : CallBaseActivity() {
     }
 
     private fun setUpTelevisionControls() {
-        if (!TelevisionUtils.isTelevision(this)) {
+        isTelevision = TelevisionUtils.isTelevision(this)
+        if (!isTelevision) {
             return
         }
         TelevisionUtils.highlightOnFocus(
@@ -1438,6 +1446,7 @@ class CallActivity : CallBaseActivity() {
             binding!!.hangupButton
         )
         binding!!.microphoneButton.requestFocus()
+        showTelevisionControls()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -1481,6 +1490,26 @@ class CallActivity : CallBaseActivity() {
             }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Shows the call controls on TV devices and hides them again when the remote is not used for a while. */
+    private fun showTelevisionControls() {
+        binding!!.callControls.visibility = View.VISIBLE
+        televisionControlsHandler.removeCallbacks(hideTelevisionControls)
+        televisionControlsHandler.postDelayed(hideTelevisionControls, TV_CONTROLS_HIDE_DELAY)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isTelevision && event.action == KeyEvent.ACTION_DOWN && !isInPipMode) {
+            val controlsWereHidden = binding!!.callControls.visibility != View.VISIBLE
+            showTelevisionControls()
+            if (controlsWereHidden && event.keyCode in TV_REVEAL_CONTROLS_KEYS) {
+                // The first press only brings the controls back, so it does not trigger an action unseen
+                binding!!.microphoneButton.requestFocus()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun changeCameraZoom(step: Float) {
@@ -2044,6 +2073,7 @@ class CallActivity : CallBaseActivity() {
 
     public override fun onDestroy() {
         Log.d(TAG, "onDestroy: currentCallStatus=$currentCallStatus")
+        televisionControlsHandler.removeCallbacks(hideTelevisionControls)
 
         if (isCallSetUp) {
             // The call cannot survive the activity being destroyed (WebRTC connections, local stream and
@@ -4353,6 +4383,15 @@ class CallActivity : CallBaseActivity() {
         private const val WIDTH_FULL_HD: Int = 1920
         private const val HEIGHT_FULL_HD: Int = 1080
         private const val TV_PREFERENCES = "television"
+        private const val TV_CONTROLS_HIDE_DELAY: Long = 5000
+        private val TV_REVEAL_CONTROLS_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER
+        )
         private const val TV_PREFERENCE_CAMERA_ZOOM = "camera_zoom"
         private const val WIDTH_4_TO_3_RATIO: Int = 640
         private const val HEIGHT_4_TO_3_RATIO: Int = 480
