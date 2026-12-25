@@ -112,6 +112,7 @@ import com.nextcloud.talk.camera.BackgroundBlurFrameProcessor
 import com.nextcloud.talk.camera.ImageSegmenterHelper
 import com.nextcloud.talk.camera.BlurBackgroundViewModel
 import com.nextcloud.talk.camera.BlurBackgroundViewModel.BackgroundBlurOn
+import com.nextcloud.talk.camera.ZoomFrameProcessor
 import com.nextcloud.talk.chat.ChatActivity
 import com.nextcloud.talk.callnotification.CallNotificationActivity
 import com.nextcloud.talk.conversationlist.ConversationsListActivity
@@ -279,6 +280,7 @@ class CallActivity : CallBaseActivity() {
     private var sdpConstraints: MediaConstraints? = null
     private var sdpConstraintsForMCUPublisher: MediaConstraints? = null
     private var videoSource: VideoSource? = null
+    private var zoomFrameProcessor: ZoomFrameProcessor? = null
     private var localVideoTrack: VideoTrack? = null
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
@@ -888,7 +890,7 @@ class CallActivity : CallBaseActivity() {
                 null
             }
 
-            videoSource?.setVideoProcessor(processor)
+            videoSource?.setVideoProcessor(processor ?: zoomFrameProcessor)
         }
     }
 
@@ -1462,11 +1464,32 @@ class CallActivity : CallBaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && TelevisionUtils.isTelevision(this)) {
-            binding!!.microphoneButton.performClick()
-            return true
+        if (TelevisionUtils.isTelevision(this)) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    binding!!.microphoneButton.performClick()
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    changeCameraZoom(ZoomFrameProcessor.ZOOM_STEP)
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    changeCameraZoom(-ZoomFrameProcessor.ZOOM_STEP)
+                    return true
+                }
+            }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun changeCameraZoom(step: Float) {
+        val processor = zoomFrameProcessor ?: return
+        processor.zoom += step
+        getSharedPreferences(TV_PREFERENCES, MODE_PRIVATE).edit()
+            .putFloat(TV_PREFERENCE_CAMERA_ZOOM, processor.zoom)
+            .apply()
+        Toast.makeText(this, getString(R.string.nc_tv_camera_zoom, processor.zoom), Toast.LENGTH_SHORT).show()
     }
 
     private fun initViews() {
@@ -1725,6 +1748,13 @@ class CallActivity : CallBaseActivity() {
             videoSource = peerConnectionFactory!!.createVideoSource(false)
 
             videoCapturer!!.initialize(surfaceTextureHelper, applicationContext, videoSource!!.capturerObserver)
+            if (TelevisionUtils.isTelevision(this)) {
+                zoomFrameProcessor = ZoomFrameProcessor(WIDTH_16_TO_9_RATIO.toFloat() / WIDTH_FULL_HD).apply {
+                    zoom = getSharedPreferences(TV_PREFERENCES, MODE_PRIVATE)
+                        .getFloat(TV_PREFERENCE_CAMERA_ZOOM, ZoomFrameProcessor.DEFAULT_ZOOM)
+                }
+                videoSource!!.setVideoProcessor(zoomFrameProcessor)
+            }
             initBackgroundBlurViewModel(surfaceTextureHelper)
         }
         localVideoTrack = peerConnectionFactory!!.createVideoTrack("NCv0", videoSource)
@@ -2868,10 +2898,10 @@ class CallActivity : CallBaseActivity() {
     }
 
     private fun startVideoCapture(isPortrait: Boolean) {
-        val (width, height) = if (isPortrait) {
-            WIDTH_4_TO_3_RATIO to HEIGHT_4_TO_3_RATIO
-        } else {
-            WIDTH_16_TO_9_RATIO to HEIGHT_16_TO_9_RATIO
+        val (width, height) = when {
+            zoomFrameProcessor != null -> WIDTH_FULL_HD to HEIGHT_FULL_HD
+            isPortrait -> WIDTH_4_TO_3_RATIO to HEIGHT_4_TO_3_RATIO
+            else -> WIDTH_16_TO_9_RATIO to HEIGHT_16_TO_9_RATIO
         }
 
         videoCapturer?.let {
@@ -4320,6 +4350,10 @@ class CallActivity : CallBaseActivity() {
         private const val FRAME_RATE: Int = 30
         private const val WIDTH_16_TO_9_RATIO: Int = 1280
         private const val HEIGHT_16_TO_9_RATIO: Int = 720
+        private const val WIDTH_FULL_HD: Int = 1920
+        private const val HEIGHT_FULL_HD: Int = 1080
+        private const val TV_PREFERENCES = "television"
+        private const val TV_PREFERENCE_CAMERA_ZOOM = "camera_zoom"
         private const val WIDTH_4_TO_3_RATIO: Int = 640
         private const val HEIGHT_4_TO_3_RATIO: Int = 480
 
