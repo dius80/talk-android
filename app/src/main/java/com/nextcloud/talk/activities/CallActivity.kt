@@ -238,6 +238,7 @@ import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoCapturer
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.io.IOException
 import java.util.Objects
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1253,11 +1254,23 @@ class CallActivity : CallBaseActivity() {
         val defaultVideoDecoderFactory = DefaultVideoDecoderFactory(
             rootEglBase!!.eglBaseContext
         )
-        peerConnectionFactory = PeerConnectionFactory.builder()
+        val peerConnectionFactoryBuilder = PeerConnectionFactory.builder()
             .setOptions(options)
             .setVideoEncoderFactory(defaultVideoEncoderFactory)
             .setVideoDecoderFactory(defaultVideoDecoderFactory)
-            .createPeerConnectionFactory()
+        // TV boxes may report a built-in echo canceller that does not cover a USB microphone and the speakers of
+        // the TV, and WebRTC then skips its own one. The other side hears itself in that case.
+        val televisionAudioDeviceModule = if (TelevisionUtils.isTelevision(this)) {
+            JavaAudioDeviceModule.builder(applicationContext)
+                .setUseHardwareAcousticEchoCanceler(false)
+                .setUseHardwareNoiseSuppressor(false)
+                .createAudioDeviceModule()
+                .also { peerConnectionFactoryBuilder.setAudioDeviceModule(it) }
+        } else {
+            null
+        }
+        peerConnectionFactory = peerConnectionFactoryBuilder.createPeerConnectionFactory()
+        televisionAudioDeviceModule?.release()
 
         // Create MediaConstraints - Will be useful for specifying video and audio constraints.
         audioConstraints = MediaConstraints()
