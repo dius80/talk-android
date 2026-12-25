@@ -36,6 +36,7 @@ import com.nextcloud.talk.utils.ApiUtils
 import com.nextcloud.talk.utils.CapabilitiesUtil.hasSpreedFeatureCapability
 import com.nextcloud.talk.utils.NotificationUtils
 import com.nextcloud.talk.utils.SpreedFeatures
+import com.nextcloud.talk.utils.TelevisionUtils
 import com.nextcloud.talk.utils.bundle.BundleKeys
 import com.nextcloud.talk.utils.bundle.BundleKeys.KEY_CALL_VOICE_ONLY
 import com.nextcloud.talk.utils.bundle.BundleKeys.KEY_ROOM_ONE_TO_ONE
@@ -86,6 +87,7 @@ class CallNotificationActivity : CallBaseActivity() {
         binding!!.conversationNameTextView.text = displayName
         setupAvatar(isOneToOneCall, conversationName)
         initClickListeners()
+        setUpTelevisionFocus()
         setupNotificationCanceledRoutine()
         // a window recreated for another call while in picture in picture gets no mode change
         if (isInPictureInPictureMode) {
@@ -177,6 +179,23 @@ class CallNotificationActivity : CallBaseActivity() {
                 binding!!.callAnswerCameraView.visibility = View.GONE
             }
         }
+    }
+
+    private fun setUpTelevisionFocus() {
+        if (!TelevisionUtils.isTelevision(this)) {
+            return
+        }
+        TelevisionUtils.highlightOnFocus(
+            binding!!.callAnswerVoiceOnlyView,
+            binding!!.hangupButton,
+            binding!!.callAnswerCameraView
+        )
+        val answerButton = if (binding!!.callAnswerCameraView.visibility == View.VISIBLE) {
+            binding!!.callAnswerCameraView
+        } else {
+            binding!!.callAnswerVoiceOnlyView
+        }
+        answerButton.requestFocus()
     }
 
     private fun setupNotificationCanceledRoutine() {

@@ -42,11 +42,13 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.Log
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.View
 import android.view.View.OnTouchListener
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResult
@@ -156,6 +158,7 @@ import com.nextcloud.talk.utils.NotificationUtils.getCallRingtoneUri
 import com.nextcloud.talk.utils.ParticipantPermissions
 import com.nextcloud.talk.utils.ReceiverFlag
 import com.nextcloud.talk.utils.SpreedFeatures
+import com.nextcloud.talk.utils.TelevisionUtils
 import com.nextcloud.talk.utils.VibrationUtils.vibrateShort
 import com.nextcloud.talk.utils.animations.PulseAnimation
 import com.nextcloud.talk.utils.bundle.BundleKeys.KEY_CALL_VOICE_ONLY
@@ -661,6 +664,7 @@ class CallActivity : CallBaseActivity() {
         setUpCallViewModeButton()
 
         hideNavigationIfNoPipAvailable()
+        setUpTelevisionControls()
         val extras = intent.extras
         if (extras != null) {
             processExtras(extras)
@@ -1419,6 +1423,52 @@ class CallActivity : CallBaseActivity() {
         }
     }
 
+    private fun setUpTelevisionControls() {
+        if (!TelevisionUtils.isTelevision(this)) {
+            return
+        }
+        TelevisionUtils.highlightOnFocus(
+            binding!!.pictureInPictureButton,
+            binding!!.audioOutputButton,
+            binding!!.cameraButton,
+            binding!!.microphoneButton,
+            binding!!.moreCallActions,
+            binding!!.hangupButton
+        )
+        binding!!.microphoneButton.requestFocus()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    showLeaveCallDialog()
+                }
+            }
+        )
+    }
+
+    private fun showLeaveCallDialog() {
+        val dialogBuilder = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nc_tv_leave_call_title)
+            .setPositiveButton(R.string.nc_tv_leave_call_confirm) { _: DialogInterface?, _: Int ->
+                binding!!.hangupButton.performClick()
+            }
+            .setNegativeButton(R.string.nc_cancel, null)
+        viewThemeUtils.dialog.colorMaterialAlertDialogBackground(this, dialogBuilder)
+        val dialog = dialogBuilder.show()
+        viewThemeUtils.platform.colorTextButtons(
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE),
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        )
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && TelevisionUtils.isTelevision(this)) {
+            binding!!.microphoneButton.performClick()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     private fun initViews() {
         Log.d(TAG, "initViews")
         if (!isPipModePossible) {
@@ -1900,10 +1950,12 @@ class CallActivity : CallBaseActivity() {
         if (video) {
             if (enable) {
                 binding!!.cameraButton.alpha = OPACITY_ENABLED
-                startVideoCapture(
-                    isPortrait = true
-                )
-                setupOrientationListener(context)
+                if (TelevisionUtils.hasOrientationSensor(context)) {
+                    startVideoCapture(isPortrait = true)
+                    setupOrientationListener(context)
+                } else {
+                    startVideoCapture(isPortrait = false)
+                }
             } else {
                 binding!!.cameraButton.alpha = OPACITY_DISABLED
                 if (videoCapturer != null) {

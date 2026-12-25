@@ -190,6 +190,8 @@ How to translate with transifex:
 
     <string name="nc_biometric_unlock">Unlock %1$s</string>
     <string name="nc_cancel">Cancel</string>
+    <string name="nc_tv_leave_call_title">Leave the call?</string>
+    <string name="nc_tv_leave_call_confirm">Leave call</string>
 
     <string name="nc_no_proxy">No proxy</string>
     <string name="nc_about">About</string>

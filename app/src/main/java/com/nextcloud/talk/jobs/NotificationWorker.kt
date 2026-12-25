@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.telecom.DisconnectCause
 import android.text.TextUtils
@@ -96,6 +97,7 @@ import com.nextcloud.talk.utils.NotificationUtils.loadAvatarSync
 import com.nextcloud.talk.utils.ParticipantPermissions
 import com.nextcloud.talk.utils.PushUtils
 import com.nextcloud.talk.utils.ShortcutManagerHelper
+import com.nextcloud.talk.utils.TelevisionUtils
 import com.nextcloud.talk.utils.bundle.BundleKeys
 import com.nextcloud.talk.utils.bundle.BundleKeys.KEY_DISMISS_RECORDING_URL
 import com.nextcloud.talk.utils.bundle.BundleKeys.KEY_FROM_NOTIFICATION_START_CALL
@@ -382,6 +384,7 @@ class NotificationWorker(context: Context, workerParams: WorkerParameters) : Wor
             notification.flags = notification.flags or Notification.FLAG_INSISTENT
 
             sendNotification(pushMessage.timestamp.toInt(), notification)
+            openCallScreenOnTelevision(fullScreenPendingIntent)
 
             // Only after the ringing notification is posted: an answer or rejection via Telecom (headset, watch, car)
             // replaces or cancels it, which must not be overtaken by posting it, e.g. while the avatar was loading
@@ -1158,6 +1161,21 @@ class NotificationWorker(context: Context, workerParams: WorkerParameters) : Wor
      * is locked, otherwise it can be tapped. CallActivity cancels that notification once it starts, and is
      * singleTask, so being started by both paths is fine.
      */
+    /**
+     * Android TV posts call notifications without showing their full screen intent. Starting the call screen from
+     * the background there needs the "display over other apps" permission.
+     */
+    private fun openCallScreenOnTelevision(callScreenIntent: PendingIntent) {
+        if (!TelevisionUtils.isTelevision(applicationContext) || !Settings.canDrawOverlays(applicationContext)) {
+            return
+        }
+        try {
+            callScreenIntent.send(applicationContext, 0, null, null, null, null, backgroundActivityStartOptions())
+        } catch (e: PendingIntent.CanceledException) {
+            logger.e(TAG, "Call screen pending intent canceled", e)
+        }
+    }
+
     private fun openCallAnsweredViaTelecom(answerIntent: PendingIntent, notificationId: Int, title: String?) {
         try {
             answerIntent.send(applicationContext, 0, null, null, null, null, backgroundActivityStartOptions())
