@@ -1791,7 +1791,7 @@ class CallActivity : CallBaseActivity() {
 
             videoCapturer!!.initialize(surfaceTextureHelper, applicationContext, videoSource!!.capturerObserver)
             if (TelevisionUtils.isTelevision(this)) {
-                zoomFrameProcessor = ZoomFrameProcessor(WIDTH_16_TO_9_RATIO.toFloat() / WIDTH_FULL_HD).apply {
+                zoomFrameProcessor = ZoomFrameProcessor().apply {
                     zoom = getSharedPreferences(TV_PREFERENCES, MODE_PRIVATE)
                         .getFloat(TV_PREFERENCE_CAMERA_ZOOM, ZoomFrameProcessor.DEFAULT_ZOOM)
                 }
