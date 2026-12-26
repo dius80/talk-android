@@ -12,6 +12,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -64,6 +66,7 @@ class CallNotificationActivity : CallBaseActivity() {
     private var displayName: String? = null
     private var callFlag: Int = 0
     private var isOneToOneCall: Boolean = true
+    private var televisionRingtone: MediaPlayer? = null
     private var conversationName: String? = null
     private lateinit var userBeingCalled: User
     private var isCacheEvicted = false
@@ -228,6 +231,7 @@ class CallNotificationActivity : CallBaseActivity() {
 
     override fun onStart() {
         super.onStart()
+        startTelevisionRingtone()
         if (!isCacheEvicted) {
             isCacheEvicted = true
             try {
@@ -236,6 +240,47 @@ class CallNotificationActivity : CallBaseActivity() {
                 Log.e(TAG, "Failed to evict cache")
             }
         }
+    }
+
+    override fun onStop() {
+        stopTelevisionRingtone()
+        super.onStop()
+    }
+
+    /**
+     * TV boxes post the call notification without playing its sound. The ringtone is played on the media stream,
+     * whose loudness the TV controls, as the ring and notification streams are often silent there.
+     */
+    private fun startTelevisionRingtone() {
+        if (!TelevisionUtils.isTelevision(this) || televisionRingtone != null) {
+            return
+        }
+        val ringtoneUri = NotificationUtils.getCallRingtoneUri(applicationContext, appPreferences) ?: return
+        val player = MediaPlayer()
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(applicationContext, ringtoneUri)
+            player.isLooping = true
+            player.prepare()
+            player.start()
+            televisionRingtone = player
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to play the ringtone", e)
+            player.release()
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Failed to play the ringtone", e)
+            player.release()
+        }
+    }
+
+    private fun stopTelevisionRingtone() {
+        televisionRingtone?.release()
+        televisionRingtone = null
     }
 
     private fun initClickListeners() {
@@ -281,6 +326,7 @@ class CallNotificationActivity : CallBaseActivity() {
 
     public override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        stopTelevisionRingtone()
         // closing the picture in picture window finishes the window on older Android versions
         if (isFinishing && wasLastShownInPip) {
             dismissCallNotification()
